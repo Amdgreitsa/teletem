@@ -1,0 +1,113 @@
+:root {
+  --tg-bg: #182533;
+  --tg-surface: #1f2f42;
+  --tg-surface-2: #22364b;
+  --tg-text: #eaf3ff;
+  --tg-muted: #9bb6d1;
+  --tg-accent: #5cb3ff;
+  --tg-accent-strong: #3b9cf8;
+  --tg-radius: 14px;
+}
+
+body,
+#root {
+  background: radial-gradient(circle at top, #233a52 0%, var(--tg-bg) 45%, #15212d 100%) !important;
+  color: var(--tg-text) !important;
+}
+
+/* Телеграм-подобные карточки */
+[class*="Sidebar"],
+[class*="Queue"],
+[class*="TrackList"],
+[class*="PlayerBar"],
+[class*="NowPlaying"],
+[class*="Modal"] {
+  border-radius: var(--tg-radius) !important;
+}
+
+button,
+[class*="Button"] {
+  border-radius: 999px !important;
+}
+
+[class*="Primary"] button,
+button[class*="primary"] {
+  background: linear-gradient(180deg, var(--tg-accent), var(--tg-accent-strong)) !important;
+  color: #fff !important;
+}
+
+[class*="textSecondary"],
+[class*="subtitle"] {
+  color: var(--tg-muted) !important;
+}
+
+/* ReachVideoCover base */
+.reachVideoCover_backgroundVideo {
+  transition: opacity 0.5s ease-in-out, filter 1s ease-in-out;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -1;
+}
+
+.reachVideoCover_background--loading {
+  animation: reachVideoCover_backgroundLoadingAnimation 2s ease-in-out infinite;
+}
+
+.reachVideoCover_background--loading * {
+  filter: none !important;
+}
+
+.reachVideoCover_background--loading video {
+  opacity: 1;
+}
+
+.reachVideoCover_backgroundVideo--paused {
+  transition: opacity 0.5s ease-in-out, transform 1s ease-in-out;
+  transform: scale(1.08);
+  opacity: 0;
+}
+
+[class*="FullscreenPlayerDesktopPoster_root"], .FullscreenPlayerDesktopPoster_root__d__YD {
+  transition: opacity 0.5s ease-in-out;
+}
+
+[class*="FullscreenPlayerDesktopContent_fullscreenContent"], .FullscreenPlayerDesktopContent_fullscreenContent__Nvety {
+  transition: background-color 0.5s ease-in-out, backdrop-filter 0.5s ease-in-out;
+}
+
+.reachVideoCover_FullscreenPlayerDesktopPoster_hidden img {
+  opacity: 0;
+}
+
+.reachVideoCover_FullscreenPlayerDesktopPoster_hidden {
+  box-shadow: none !important;
+}
+
+.reachVideoCover_FullscreenPlayerDesktopPoster_hidden:hover img {
+  opacity: 0.45;
+}
+
+/* Телеграм-эффект для полноэкранного плеера */
+[class*="FullscreenPlayerDesktopContent_root"], .FullscreenPlayerDesktopContent_root__tKNGK {
+  border-radius: 20px !important;
+  overflow: hidden;
+}
+
+[class*="FullscreenPlayerDesktopContent_fullscreenContent"], .FullscreenPlayerDesktopContent_fullscreenContent__Nvety {
+  border: 1px solid rgba(140, 199, 255, 0.2) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.SyncLyrics_content__lbkWP:before,
+.SyncLyrics_content__lbkWP:after {
+  background: transparent !important;
+}
+
+@keyframes reachVideoCover_backgroundLoadingAnimation {
+  0% { filter: brightness(100%); }
+  50% { filter: brightness(82%); }
+  100% { filter: brightness(100%); }
+}
