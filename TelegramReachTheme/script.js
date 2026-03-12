@@ -1,125 +1,148 @@
 class TelegramReachTheme {
-  video = null;
-  fullscreenPoster = null;
-  fullscreenContent = null;
-  settings = null;
-  settingsUpdateInterval = null;
+
+  get audioPlayerState(){
+    return this.player?.playerState;
+  }
 
   get player() {
     return window.sonataState;
   }
 
-  get audioPlayerState() {
-    return this.player?.playerState;
+  /**
+   * Возвращает URL видео для фона, если оно доступно.
+   * @returns {String|null}
+   */
+  get videoUrl() {
+    return this.meta?.backgroundVideoUri;
   }
 
-  get status() {
-    return this.audioPlayerState?.status?.value;
-  }
-
+  /**
+   * Возвращает объект с метаданными текущего трека.
+   * @returns {any}
+   */
   get meta() {
     return this.player?.queueState?.currentEntity?.value?.entity?.entityData?.meta;
   }
 
-  get videoUrl() {
-    return this.meta?.backgroundVideoUri ?? null;
+  /**
+   * Возвращает статус аудиоплеера. (paused, playing и т.д.)
+   * @returns {String}
+   */
+  get status() {
+    return this.audioPlayerState?.status?.value;
   }
 
   constructor() {
     this.main();
   }
 
-  queryFirst(selectors, root = document) {
-    for (const selector of selectors) {
-      const found = root.querySelector(selector);
-      if (found) return found;
-    }
-    return null;
-  }
+  /**
+   * Элемент предоставляющий видео фон.
+   * @type {HTMLVideoElement|null}
+   */
+  video = null;
 
-  defaultSettings() {
-    return {
-      settingsUpdateIntervalEnabled: { value: false, default: false },
-      settingsUpdateInterval: { value: 5, default: 5 },
-      playerVisibility: { value: 1, default: 1 },
-      playerBackgroundEnabled: { value: true, default: false },
-      playerBackgroundOpacity: { value: 25, default: 25 },
-      playerBackgroundColor: { value: "#123456", default: "#123456" },
-      playerBackgroundBackdrop: {
-        playerBackgroundBackdropValue: { value: "none", default: "none" },
-      },
-      videoBrightness: { value: 100, default: 100 },
-      videoLyricsBrightness: { value: 50, default: 50 },
-      videoBackdrop: {
-        videoBackdropValue: { value: "", default: "" },
-      },
-    };
-  }
+  /**
+   * Элемент предоставляющий постер (фотообложку) трека в полноэкранном режиме.
+   * @type {HTMLDivElement|null}
+   */
+  fullscreenPoster = null;
 
-  async main() {
-    this.settings = this.defaultSettings();
-    await this.refreshSettings();
+  /**
+   * Элемент предоставляющий содержание полноэкранного режима.
+   * @type {HTMLDivElement}
+   */
+  fullscreenContent = null;
 
+  /**
+   * Объект с настройками.
+   * @type {any}
+   */
+  settings = null;
+
+  /**
+   * Интервал обновления настроек.
+   * @type {Number}
+   */
+  settingsUpdateInterval = null;
+
+  /**
+   * Вызывается при инициализации класса.
+   */
+  main() {
+    // Наблюдатель за изменениями в DOM.
     const observer = new MutationObserver((mutationsList) => {
       for (const mutation of mutationsList) {
-        if (mutation.type !== "childList") continue;
+        if (mutation.type === "childList") {
+          mutation.addedNodes.forEach(async (node) => {
+            if (!(node instanceof HTMLElement)) return;
 
-        mutation.addedNodes.forEach((node) => {
-          if (!(node instanceof HTMLElement)) return;
+            // Если настройки не загружены, загружаем их.
+            if (!this.settings) {
+              this.settings = {};
+              this.settings = await this.getSettings();
+              if (
+                this.settings.settingsUpdateIntervalEnabled.value &&
+                this.settings.settingsUpdateInterval.value > 0
+              ) {
+                this.settingsUpdateInterval = setInterval(async () => {
+                  this.settings = await this.getSettings();
+                  this.applySettings();
+                }, this.settings.settingsUpdateInterval.value * 1000);
+              }
+            }
 
-          if (
-            node.matches?.('[data-test-id="FULLSCREEN_PLAYER_MODAL"]') ||
-            node.querySelector?.('[data-test-id="FULLSCREEN_PLAYER_MODAL"]')
-          ) {
-            this.loadVideo();
-            return;
-          }
+            // Если открыт полноэкранный режим, пытаемся загрузить видео.
+            if (
+              node.querySelector?.('[data-test-id="FULLSCREEN_PLAYER_MODAL"]')
+            ) {
+              this.loadVideo();
+            }
+            // Если был открыт дополнительный контент (очередь, текст трека и т.д.), устанавливаем затемнение видео из настроек.
+            else if (
+              node.matches?.(
+                ".FullscreenPlayerDesktopContent_additionalContent__tuuy7"
+              ) ||
+              node.querySelector?.(
+                ".FullscreenPlayerDesktopContent_additionalContent__tuuy7"
+              )
+            ) {
+              this.setVideoFilter(this.settings.videoLyricsBrightness.value);
+            }
+          });
 
-          if (
-            node.matches?.('[class*="additionalContent"]') ||
-            node.querySelector?.('[class*="additionalContent"]')
-          ) {
-            this.setVideoFilter(this.settings.videoLyricsBrightness.value);
-          }
-        });
+          // Если был закрыт дополнительный контент, устанавливаем затемнение видео по умолчанию.
+          mutation.removedNodes.forEach((node) => {
+            if (!(node instanceof HTMLElement)) return;
 
-        mutation.removedNodes.forEach((node) => {
-          if (!(node instanceof HTMLElement)) return;
-          if (node.matches?.('[class*="additionalContent"]')) {
-            this.setVideoFilter(this.settings.videoBrightness.value);
-          }
-        });
+            if (
+              node.matches?.(
+                ".FullscreenPlayerDesktopContent_additionalContent__tuuy7"
+              )
+            ) {
+              this.setVideoFilter(this.settings.videoBrightness.value);
+            }
+          });
+        }
       }
     });
 
-    observer.observe(document.body, { childList: true, subtree: true });
-    this.waitForPlayerStateEvent();
-    this.loadVideo();
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
 
-    this.applySettingsInterval();
-  }
-
-  applySettingsInterval() {
-    clearInterval(this.settingsUpdateInterval);
-    if (!this.settings.settingsUpdateIntervalEnabled.value) return;
-
-    const interval = Number(this.settings.settingsUpdateInterval.value);
-    if (!Number.isFinite(interval) || interval <= 0) return;
-
-    this.settingsUpdateInterval = setInterval(async () => {
-      await this.refreshSettings();
-      this.applySettings();
-    }, interval * 1000);
+    this.waitForPlayerStateEvent()
   }
 
   waitForPlayerStateEvent() {
-    if (!this.audioPlayerState?.event) {
+    while (!this.audioPlayerState?.event) {
       setTimeout(() => this.waitForPlayerStateEvent(), 500);
       return;
     }
-
-    this.audioPlayerState.event.onChange((event) => {
+    this.audioPlayerState.event.onChange(async (event) => {
       switch (event) {
+        // Если трек поставлен на паузу
         case "audio-paused":
         case "audio-ended":
         case "audio-end":
@@ -127,10 +150,12 @@ class TelegramReachTheme {
         case "Ended":
           this.pauseVideo();
           break;
+        // Если трек был убран с паузы
         case "audio-resumed":
         case "Resumed":
           this.playVideo();
           break;
+        // После того как трек загрузился
         case "audio-canplay":
         case "Playing":
           this.loadVideo();
@@ -139,78 +164,19 @@ class TelegramReachTheme {
     });
   }
 
-  findFullscreenParts() {
-    const modal = document.querySelector('[data-test-id="FULLSCREEN_PLAYER_MODAL"]');
-    if (!modal) return null;
-
-    const root =
-      this.queryFirst([
-        '.FullscreenPlayerDesktopContent_root__tKNGK',
-        '[class*="FullscreenPlayerDesktopContent_root"]',
-      ], modal) ?? modal;
-
-    const poster = this.queryFirst([
-      '.FullscreenPlayerDesktopPoster_root__d__YD',
-      '[class*="FullscreenPlayerDesktopPoster_root"]',
-      '[class*="Poster_root"]',
-    ], root);
-
-    const content = this.queryFirst([
-      '.FullscreenPlayerDesktopContent_fullscreenContent__Nvety',
-      '[class*="FullscreenPlayerDesktopContent_fullscreenContent"]',
-      '[class*="fullscreenContent"]',
-    ], root);
-
-    return { root, poster, content };
-  }
-
-  loadVideo() {
-    if (!this.videoUrl) {
-      this.removeVideo();
-      return;
-    }
-
-    const parts = this.findFullscreenParts();
-    if (!parts) return;
-
-    this.fullscreenPoster = parts.poster;
-    this.fullscreenContent = parts.content;
-
-    const existing = parts.root.querySelector('.reachVideoCover_backgroundVideo');
-    const mustReplace = !existing || (existing.src && existing.src !== this.videoUrl);
-
-    if (mustReplace) {
-      if (existing) existing.remove();
-      this.video = this.createVideoBackground(this.videoUrl, parts.root);
-      parts.root.appendChild(this.video);
-    } else {
-      this.video = existing;
-    }
-
-    if (this.status === "paused") this.pauseVideo();
-    else this.playVideo();
-  }
-
-  removeVideo() {
-    if (this.video) {
-      this.pauseVideo();
-      this.video.remove();
-    }
-    this.video = null;
-    this.fullscreenContent = null;
-    this.fullscreenPoster = null;
-  }
-
+  /**
+   * Останавливает видео фон
+   */
   pauseVideo() {
     if (this.video) {
-      this.video.classList.add('reachVideoCover_backgroundVideo--paused');
+      this.video.classList.add("reachVideoCover_backgroundVideo--paused");
       this.video.pause();
     }
-
     if (this.fullscreenPoster) {
-      this.fullscreenPoster.classList.remove('reachVideoCover_FullscreenPlayerDesktopPoster_hidden');
+      this.fullscreenPoster.classList.remove(
+        "reachVideoCover_FullscreenPlayerDesktopPoster_hidden"
+      );
     }
-
     if (this.fullscreenContent && this.settings.playerBackgroundEnabled.value) {
       this.fullscreenContent.style.background = null;
       this.fullscreenContent.style.backdropFilter = null;
@@ -219,154 +185,268 @@ class TelegramReachTheme {
 
   setVideoFilter(brightness) {
     if (!this.video) return;
-    const backdrop = this.settings.videoBackdrop.videoBackdropValue.value || "";
-    this.video.style.filter = `brightness(${brightness}%) ${backdrop}`.trim();
+    this.video.style.filter =
+      `brightness(${brightness}%) ` +
+      this.settings.videoBackdrop.videoBackdropValue.value;
   }
 
-  playVideo() {
-    if (this.video) {
-      this.video.classList.remove('reachVideoCover_backgroundVideo--paused');
-      this.video.play().catch(() => {});
-
-      const additionalOpened = Boolean(document.querySelector('[class*="additionalContent"]'));
-      this.setVideoFilter(
-        additionalOpened
-          ? this.settings.videoLyricsBrightness.value
-          : this.settings.videoBrightness.value
-      );
-    }
-
-    if (this.fullscreenPoster) {
-      if (Number(this.settings.playerVisibility.value) >= 2) {
-        this.fullscreenPoster.classList.add('reachVideoCover_FullscreenPlayerDesktopPoster_hidden');
-      } else {
-        this.fullscreenPoster.classList.remove('reachVideoCover_FullscreenPlayerDesktopPoster_hidden');
+  /**
+   * Создает и загружает видео фон, если он доступен.
+   * @returns {void}
+   */
+  loadVideo() {
+    if (!this.videoUrl) {
+      if (this.video) {
+        this.pauseVideo();
+        this.video.remove();
+        this.video = null;
+        this.fullscreenContent = null;
+        this.fullscreenPoster = null;
       }
-    }
-
-    if (!this.fullscreenContent) return;
-
-    if (!this.settings.playerBackgroundEnabled.value) {
-      this.fullscreenContent.style.background = null;
-      this.fullscreenContent.style.backdropFilter = null;
       return;
     }
 
-    const sourceColor =
-      this.settings.playerBackgroundColor.value === '#123456'
-        ? this.meta?.derivedColors?.accent ?? '#123456'
-        : this.settings.playerBackgroundColor.value;
+    const fullscreenModal = document.querySelector(
+      '[data-test-id="FULLSCREEN_PLAYER_MODAL"]'
+    );
 
-    const alphaHex = Math.floor((Number(this.settings.playerBackgroundOpacity.value) / 100) * 255)
-      .toString(16)
-      .padStart(2, '0');
+    if (!fullscreenModal) return;
 
-    this.fullscreenContent.style.backgroundColor = this.hexToRgba(`${sourceColor}${alphaHex}`);
-    this.fullscreenContent.style.backdropFilter =
-      this.settings.playerBackgroundBackdrop.playerBackgroundBackdropValue.value;
+    const fullscreenRoot = fullscreenModal.querySelector(
+      ".FullscreenPlayerDesktopContent_root__tKNGK"
+    );
+
+    if (fullscreenRoot && this.video?.src != this.videoUrl || !fullscreenRoot.querySelector(".reachVideoCover_backgroundVideo")) {
+      this.fullscreenPoster = fullscreenRoot.querySelector(
+        ".FullscreenPlayerDesktopPoster_root__d__YD"
+      );
+      this.fullscreenContent = fullscreenRoot.querySelector(
+        ".FullscreenPlayerDesktopContent_fullscreenContent__Nvety"
+      );
+      this.video = this.createVideoBackground(this.videoUrl);
+      fullscreenRoot.appendChild(this.video);
+    }
+
+    if (this.status == "paused") {
+      this.pauseVideo();
+    } else {
+      this.playVideo();
+    }
   }
 
+  /**
+   * Возобновляет видео фон.
+   */
+  playVideo() {
+    if (this.video) {
+      this.video.classList.remove("reachVideoCover_backgroundVideo--paused");
+      this.video.play();
+
+      if (
+        document.querySelector(
+          ".FullscreenPlayerDesktopContent_additionalContent__tuuy7"
+        )
+      ) {
+        this.setVideoFilter(this.settings.videoLyricsBrightness.value);
+      } else {
+        this.setVideoFilter(this.settings.videoBrightness.value);
+      }
+    }
+    if (this.fullscreenPoster) {
+      if (this.settings.playerVisibility.value >= 2) {
+        this.fullscreenPoster.classList.add(
+          "reachVideoCover_FullscreenPlayerDesktopPoster_hidden"
+        );
+      } else {
+        this.fullscreenPoster.classList.remove(
+          "reachVideoCover_FullscreenPlayerDesktopPoster_hidden"
+        );
+      }
+    }
+
+    if (this.fullscreenContent) {
+      if (this.settings.playerBackgroundEnabled.value) {
+        this.fullscreenContent.style.backgroundColor = this.hexToRgba(
+          (this.settings.playerBackgroundColor.value == "#123456"
+            ? this.meta.derivedColors.accent
+            : this.settings.playerBackgroundColor.value
+          ).toString() +
+            Math.floor(
+              (this.settings.playerBackgroundOpacity.value / 100) * 255
+            )
+              .toString(16)
+              .padStart(2, "0")
+        );
+
+        this.fullscreenContent.style.backdropFilter =
+          this.settings.playerBackgroundBackdrop.playerBackgroundBackdropValue.value;
+      } else {
+        this.fullscreenContent.style.background = null;
+        this.fullscreenContent.style.backdropFilter = null;
+      }
+    }
+  }
+
+  /**
+   * Преобразует hex в rgba
+   * @param {string} hex Цвет в формате hex
+   * @returns {string} Цвет в формате rgba
+   */
   hexToRgba(hex) {
-    let normalized = String(hex).replace(/^#/, '');
+    hex = hex.replace(/^#/, "");
 
-    if (normalized.length === 3 || normalized.length === 4) {
-      normalized = normalized
-        .split('')
+    if (hex.length === 3 || hex.length === 4) {
+      hex = hex
+        .split("")
         .map((c) => c + c)
-        .join('');
+        .join("");
     }
 
-    if (normalized.length !== 6 && normalized.length !== 8) {
-      throw new Error('Неверный формат hex цвета');
+    if (hex.length !== 6 && hex.length !== 8) {
+      throw new Error("Неверный формат hex цвета");
     }
 
-    const r = parseInt(normalized.slice(0, 2), 16);
-    const g = parseInt(normalized.slice(2, 4), 16);
-    const b = parseInt(normalized.slice(4, 6), 16);
-    const a = normalized.length === 8 ? +(parseInt(normalized.slice(6, 8), 16) / 255).toFixed(3) : 1;
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    const a =
+      hex.length === 8 ? +(parseInt(hex.slice(6, 8), 16) / 255).toFixed(3) : 1;
 
     return `rgba(${r}, ${g}, ${b}, ${a})`;
   }
 
-  createVideoBackground(url, fullscreenRoot) {
-    const video = document.createElement('video');
+  /**
+   * Создает и возращает элемент видео фона.
+   * @param {string} url Ссылка на видео.
+   * @returns {HTMLVideoElement} Элемент предоставляющий видео фон.
+   */
+  createVideoBackground(url) {
+    if (!this.video) {
+      var video = document.createElement("video");
+    } else {
+      var video = this.video;
+      video.src = url;
+      return video;
+    }
 
     video.src = url;
     video.autoplay = true;
     video.loop = true;
     video.muted = true;
-    video.playsInline = true;
+    video.playsinline = true;
     video.style.opacity = 0;
-    video.classList.add('reachVideoCover_backgroundVideo');
 
-    video.addEventListener('loadstart', () => {
-      fullscreenRoot.classList.add('reachVideoCover_background--loading');
+    video.classList.add("reachVideoCover_backgroundVideo");
+
+    video.addEventListener("loadstart", () => {
+      document
+        .querySelector(".FullscreenPlayerDesktopContent_root__tKNGK")
+        ?.classList.add("reachVideoCover_background--loading");
     });
 
-    video.addEventListener('canplaythrough', () => {
+    video.addEventListener("canplaythrough", () => {
       video.style.opacity = null;
-      fullscreenRoot.classList.remove('reachVideoCover_background--loading');
+      document
+        .querySelector(".FullscreenPlayerDesktopContent_root__tKNGK")
+        ?.classList.remove("reachVideoCover_background--loading");
     });
 
     return video;
   }
 
-  async refreshSettings() {
-    const loaded = await this.getSettings();
-    if (!loaded) return;
-    this.settings = { ...this.defaultSettings(), ...loaded };
+  /**
+   * Получает CSS класс по его имени.
+   * @unused Больше не используется, когда-нибудь понадобится. 🥸
+   * @param {string} name Имя класса CSS, который нужно найти. 
+   * @returns {any} CSS класс
+   */
+  getClass(name) {
+    for (let sheet of document.styleSheets) {
+      for (let rule of sheet.cssRules) {
+        if (rule.selectorText === name) {
+          return rule.style;
+        }
+      }
+    }
   }
 
+  /**
+   * Получает настройки из API.
+   * @returns {Promise<any>}
+   */
   async getSettings() {
     try {
-      const response = await fetch(`http://localhost:2007/get_handle?name=${this.constructor.name}`);
+      const response = await fetch(
+        `http://localhost:2007/get_handle?name=${this.constructor.name}`
+      );
       if (!response.ok) throw new Error(`Ошибка сети: ${response.status}`);
 
       const { data } = await response.json();
-      if (!data?.sections) return null;
+      if (!data?.sections) {
+        console.warn("Структура данных не соответствует ожидаемой");
+        return null;
+      }
+
       return this.transformJSON(data);
     } catch (error) {
-      console.warn('[TelegramReachTheme] Не удалось загрузить настройки:', error);
+      console.error(error);
       return null;
     }
   }
 
+  /**
+   * Преобразует JSON данные в объект с настройками.
+   * @param {any} data JSON данные с настройками.
+   * @returns {any} Объект с настройками.
+   */
   transformJSON(data) {
     const result = {};
 
-    data.sections.forEach((section) => {
-      section.items.forEach((item) => {
-        if (item.type === 'text' && item.buttons) {
-          result[item.id] = {};
-          item.buttons.forEach((button) => {
-            result[item.id][button.id] = {
-              value: button.text,
-              default: button.defaultParameter,
+    try {
+      data.sections.forEach((section) => {
+        section.items.forEach((item) => {
+          if (item.type === "text" && item.buttons) {
+            result[item.id] = {};
+            item.buttons.forEach((button) => {
+              result[item.id][button.id] = {
+                value: button.text,
+                default: button.defaultParameter,
+              };
+            });
+          } else {
+            result[item.id] = {
+              value:
+                item.bool ||
+                item.input ||
+                item.selected ||
+                item.value ||
+                item.filePath,
+              default: item.defaultParameter,
             };
-          });
-          return;
-        }
-
-        const value =
-          item.bool ?? item.input ?? item.selected ?? item.value ?? item.filePath ?? item.defaultParameter;
-
-        result[item.id] = {
-          value,
-          default: item.defaultParameter,
-        };
+          }
+        });
       });
-    });
-
-    return result;
+    } finally {
+      return result;
+    }
   }
 
+  /**
+   * Применяет настройки к видео фону и полноэкранному режиму.
+   * @returns {void}
+   */
   applySettings() {
     if (!this.settings) return;
 
-    if (this.status === 'paused') this.pauseVideo();
-    else this.playVideo();
+    if (this.status == "paused") {
+      this.pauseVideo();
+    } else {
+      this.playVideo();
+    }
 
-    this.applySettingsInterval();
+    if (!this.settings.settingsUpdateIntervalEnabled.value) {
+      clearInterval(this.settingsUpdateInterval);
+    }
   }
 }
 
