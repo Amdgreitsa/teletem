@@ -1,0 +1,15 @@
+{
+  "name": "TelegramReachTheme",
+  "author": "Hazzz895, adapted by Codex",
+  "description": "Telegram-style theme for PulseSync with animated fullscreen covers based on ReachVideoCover 1.2",
+  "version": "1.0.0",
+  "type": "script",
+  "script": "script.js",
+  "css": "style.css",
+  "tags": [
+    "Telegram",
+    "Theme",
+    "VideoCover",
+    "PulseSync"
+  ]
+}
